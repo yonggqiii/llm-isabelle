@@ -3,19 +3,23 @@ import argparse, json, math, re
 from collections import defaultdict, Counter
 from typing import Dict, List, Tuple, Any, Iterable, Optional
 
-ID_RE   = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\b", re.UNICODE)
-DEF_RE  = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)_def\b", re.UNICODE)
-SIMPAD_RE   = re.compile(r"\bsimp\s+add:\s+([^\n\)]+)", re.UNICODE)
-UNFOLD_RE   = re.compile(r"\bunfolding\s+([^\n\)]+)", re.UNICODE)
-CASES_RULE  = re.compile(r"\bcases\s+rule:\s*([A-Za-z0-9_\.]+)", re.UNICODE)
-INDUCT_VAR  = re.compile(r"\binduction\s+([A-Za-z_][A-Za-z0-9_']*)", re.UNICODE)
+ID_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\b", re.UNICODE)
+DEF_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)_def\b", re.UNICODE)
+SIMPAD_RE = re.compile(r"\bsimp\s+add:\s+([^\n\)]+)", re.UNICODE)
+UNFOLD_RE = re.compile(r"\bunfolding\s+([^\n\)]+)", re.UNICODE)
+CASES_RULE = re.compile(r"\bcases\s+rule:\s*([A-Za-z0-9_\.]+)", re.UNICODE)
+INDUCT_VAR = re.compile(r"\binduction\s+([A-Za-z_][A-Za-z0-9_']*)", re.UNICODE)
+
 
 def _tokenize_goal(g: str) -> List[str]:
     toks = ID_RE.findall(g)
     special = []
-    if "@" in g: special.append("@")
-    if "⟹" in g: special.append("implies")
+    if "@" in g:
+        special.append("@")
+    if "⟹" in g:
+        special.append("implies")
     return list(dict.fromkeys(toks + special))
+
 
 def _detect_pattern(outline: str) -> str:
     if "proof (induction" in outline:
@@ -26,6 +30,7 @@ def _detect_pattern(outline: str) -> str:
     if "proof (cases" in outline:
         return "cases"
     return "plain"
+
 
 def _extract_hints(outline: str, defs_in_block: Iterable[str]) -> List[str]:
     hints: List[str] = []
@@ -45,11 +50,10 @@ def _extract_hints(outline: str, defs_in_block: Iterable[str]) -> List[str]:
     # de-dup preserve order
     return list(dict.fromkeys(hints))
 
-def aggregate(in_jsonl: str,
-              out_priors: str,
-              out_hintlex: str,
-              min_count: int = 3,
-              topk: int = 8) -> None:
+
+def aggregate(
+    in_jsonl: str, out_priors: str, out_hintlex: str, min_count: int = 3, topk: int = 8
+) -> None:
     """
     Reads rich JSONL produced by mine_afp_corpus_rich and outputs:
       - priors: {"rules":[{"if_any_tokens":[...], "prefer_patterns":[...], "weight":0.3}, ...]}
@@ -64,7 +68,8 @@ def aggregate(in_jsonl: str,
     with open(in_jsonl, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if not line: continue
+            if not line:
+                continue
             try:
                 rec = json.loads(line)
             except Exception:
@@ -102,11 +107,13 @@ def aggregate(in_jsonl: str,
         else:
             topc = cnts[prefs[0]]
             weight = 0.3 + 0.15 * (topc / max(1, total))
-        rules.append({
-            "if_any_tokens": [tok],
-            "prefer_patterns": prefs,
-            "weight": round(float(weight), 3)
-        })
+        rules.append(
+            {
+                "if_any_tokens": [tok],
+                "prefer_patterns": prefs,
+                "weight": round(float(weight), 3),
+            }
+        )
 
     with open(out_priors, "w", encoding="utf-8") as f:
         json.dump({"rules": rules}, f, ensure_ascii=False, indent=2)
@@ -125,15 +132,30 @@ def aggregate(in_jsonl: str,
 
     print(f"Aggregated {n} records → {out_priors}, {out_hintlex}")
 
+
 def main():
-    ap = argparse.ArgumentParser(description="Aggregate priors and hint lexicon from rich AFP JSONL.")
-    ap.add_argument("--input", required=True, help="Path to rich JSONL (from mine_afp_corpus_rich)")
+    ap = argparse.ArgumentParser(
+        description="Aggregate priors and hint lexicon from rich AFP JSONL."
+    )
+    ap.add_argument(
+        "--input", required=True, help="Path to rich JSONL (from mine_afp_corpus_rich)"
+    )
     ap.add_argument("--priors", required=True, help="Output JSON for planner --priors")
-    ap.add_argument("--hintlex", required=True, help="Output JSON for planner --hintlex")
-    ap.add_argument("--min-count", type=int, default=3, help="Minimum frequency to keep patterns/hints")
+    ap.add_argument(
+        "--hintlex", required=True, help="Output JSON for planner --hintlex"
+    )
+    ap.add_argument(
+        "--min-count",
+        type=int,
+        default=3,
+        help="Minimum frequency to keep patterns/hints",
+    )
     ap.add_argument("--topk", type=int, default=8, help="Top hints per token to keep")
     args = ap.parse_args()
-    aggregate(args.input, args.priors, args.hintlex, min_count=args.min_count, topk=args.topk)
+    aggregate(
+        args.input, args.priors, args.hintlex, min_count=args.min_count, topk=args.topk
+    )
+
 
 if __name__ == "__main__":
     main()

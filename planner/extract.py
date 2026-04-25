@@ -10,31 +10,33 @@ from typing import Iterator, Tuple, Dict, Any, List, Optional
 # -----------------------------------------------------------------------------
 # Start of a lemma-like statement; allow names, locales, attributes.
 LEMMA_START_RE = re.compile(
-    r'^\s*(?:lemma|theorem|proposition|corollary)\b', re.UNICODE
+    r"^\s*(?:lemma|theorem|proposition|corollary)\b", re.UNICODE
 )
 # End markers for a block header / one-liner proofs.
-QED_RE   = re.compile(r'^\s*qed\b', re.UNICODE)
-BY_RE    = re.compile(r'^\s*by\b', re.UNICODE)
-PROOF_RE = re.compile(r'^\s*proof\b', re.UNICODE)
+QED_RE = re.compile(r"^\s*qed\b", re.UNICODE)
+BY_RE = re.compile(r"^\s*by\b", re.UNICODE)
+PROOF_RE = re.compile(r"^\s*proof\b", re.UNICODE)
 
 # Theory header bits
-IMPORTS_RE    = re.compile(r'^\s*imports\s+(.*)$', re.UNICODE)
-THEORY_HDR_RE = re.compile(r'^\s*theory\s+([A-Za-z_][A-Za-z0-9_]*)\b', re.UNICODE)
+IMPORTS_RE = re.compile(r"^\s*imports\s+(.*)$", re.UNICODE)
+THEORY_HDR_RE = re.compile(r"^\s*theory\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.UNICODE)
 
 # Identifiers, defs
-ID_RE   = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\b", re.UNICODE)
-DEF_RE  = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)_def\b", re.UNICODE)
+ID_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\b", re.UNICODE)
+DEF_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)_def\b", re.UNICODE)
 
 # Quoted formulas (ASCII quotes) and cartouches (‹ … ›)
-QUOTE_RE     = re.compile(r'"([^"]+)"', re.UNICODE | re.DOTALL)
-CARTOUCHE_RE = re.compile(r'‹(.*?)›', re.UNICODE | re.DOTALL)
+QUOTE_RE = re.compile(r'"([^"]+)"', re.UNICODE | re.DOTALL)
+CARTOUCHE_RE = re.compile(r"‹(.*?)›", re.UNICODE | re.DOTALL)
 
 # -----------------------------------------------------------------------------
 # Helpers
 # -----------------------------------------------------------------------------
 
+
 def _expand_dir(p: str) -> Path:
     return Path(os.path.expandvars(os.path.expanduser(p)))
+
 
 def _theory_header_info(thy_text: str) -> Dict[str, Any]:
     theory = None
@@ -46,9 +48,13 @@ def _theory_header_info(thy_text: str) -> Dict[str, Any]:
         m2 = IMPORTS_RE.match(line)
         if m2:
             # crude split on whitespace; filter 'begin'
-            imports += [tok.strip() for tok in m2.group(1).split()
-                        if tok.strip() and tok.strip() != "begin"]
+            imports += [
+                tok.strip()
+                for tok in m2.group(1).split()
+                if tok.strip() and tok.strip() != "begin"
+            ]
     return {"theory": theory, "imports": imports}
+
 
 def _premises_from_goal(stmt: str) -> Optional[str]:
     # Very light heuristic: text before the last '⟹' or inside ⟦ ⟧
@@ -64,21 +70,26 @@ def _premises_from_goal(stmt: str) -> Optional[str]:
             return None
     return None
 
+
 def _defs_and_names(block: str) -> Dict[str, Any]:
     defs = sorted(set(DEF_RE.findall(block)))
     names = sorted(set(ID_RE.findall(block)))
     return {"defs_in_block": defs, "names_in_block": names}
+
 
 def _first_quoted_or_cartouche(text: str) -> Optional[str]:
     # Prefer the LAST quote/cartouche in the header (often the "shows" formula)
     qs = QUOTE_RE.findall(text)
     cs = CARTOUCHE_RE.findall(text)
     seq = []
-    if qs: seq.extend(qs)
-    if cs: seq.extend(cs)
+    if qs:
+        seq.extend(qs)
+    if cs:
+        seq.extend(cs)
     if seq:
         return seq[-1].strip()
     return None
+
 
 def _header_region(lines: List[str], start: int, end: int) -> str:
     """
@@ -91,10 +102,15 @@ def _header_region(lines: List[str], start: int, end: int) -> str:
         if PROOF_RE.match(L) or BY_RE.match(L) or QED_RE.match(L):
             break
         # Stop header if we hit an empty line followed by indented proof text.
-        if not L.strip() and j + 1 < end and lines[j + 1].strip().startswith(("-", "have", "show", "fix", "assume")):
+        if (
+            not L.strip()
+            and j + 1 < end
+            and lines[j + 1].strip().startswith(("-", "have", "show", "fix", "assume"))
+        ):
             break
         j += 1
     return "\n".join(lines[start:j])
+
 
 def _outline_from_header(header_line: str, goal: str) -> str:
     # If the header itself carries a proof mode (rare), keep it; else add minimal skeleton.
@@ -103,9 +119,11 @@ def _outline_from_header(header_line: str, goal: str) -> str:
         return f'lemma "{goal}"\n{proof_mode}\n  sorry\nqed\n'
     return f'lemma "{goal}"\nproof\n  sorry\nqed\n'
 
+
 # -----------------------------------------------------------------------------
 # Main iterator
 # -----------------------------------------------------------------------------
+
 
 def iter_lemmas_with_proofs(thy_text: str) -> Iterator[Tuple[str, str, str]]:
     """
@@ -148,14 +166,18 @@ def iter_lemmas_with_proofs(thy_text: str) -> Iterator[Tuple[str, str, str]]:
             stmt = _first_quoted_or_cartouche(block)
 
         if stmt:
-            outline = _outline_from_header(header.splitlines()[0] if header else lines[i], stmt)
+            outline = _outline_from_header(
+                header.splitlines()[0] if header else lines[i], stmt
+            )
             yield (block, stmt, outline)
 
         i = max(j, i + 1)
 
+
 # -----------------------------------------------------------------------------
 # Public miners
 # -----------------------------------------------------------------------------
+
 
 def mine_afp_corpus(src_dir: str, out_pairs: str) -> None:
     """
@@ -175,11 +197,17 @@ def mine_afp_corpus(src_dir: str, out_pairs: str) -> None:
                 continue
             for _block, stmt, outline in iter_lemmas_with_proofs(text):
                 try:
-                    f.write(json.dumps({"goal": stmt, "outline": outline}, ensure_ascii=False) + "\n")
+                    f.write(
+                        json.dumps(
+                            {"goal": stmt, "outline": outline}, ensure_ascii=False
+                        )
+                        + "\n"
+                    )
                     n += 1
                 except Exception:
                     continue
     print(f"Wrote {n} pairs to {out_pairs}")
+
 
 def mine_afp_corpus_rich(src_dir: str, out_jsonl: str) -> None:
     """

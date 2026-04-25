@@ -1,4 +1,4 @@
-# prover/isabelle_api.py 
+# prover/isabelle_api.py
 from __future__ import annotations
 
 import os, json, tempfile, textwrap, re, asyncio
@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 
 # Re-export these (cli.py and experiments.py import them from here)
 from isabelle_client import start_isabelle_server, get_isabelle_client, IsabelleResponse
+from isabelle_client.data_models import UseTheoriesResponse
 
 # ------------------ Config (kept light and backwards-compatible) ------------------
 try:
@@ -19,13 +20,17 @@ try:
     from .config import ISABELLE_USE_THEORIES_TIMEOUT_S  # int
 except Exception:
     try:
-        ISABELLE_USE_THEORIES_TIMEOUT_S = int(os.getenv("ISABELLE_USE_THEORIES_TIMEOUT_S", "").strip() or 0)
+        ISABELLE_USE_THEORIES_TIMEOUT_S = int(
+            os.getenv("ISABELLE_USE_THEORIES_TIMEOUT_S", "").strip() or 0
+        )
     except Exception:
         ISABELLE_USE_THEORIES_TIMEOUT_S = 60  # 0 = disabled
 
 # ------------------ Small helpers & constants ------------------
 FOOTER = "end\n"
-_TIMEOUT_KWARGS = ("timeout", "timeout_s", "timeout_sec", "request_timeout")  # best-effort spellings
+_TIMEOUT_KWARGS = (
+    "timeout",
+)  # "timeout_s", "timeout_sec", "request_timeout")  # best-effort spellings
 _SUBGOALS_RE = re.compile(r"(\d+)\s+subgoals?")
 
 _use_calls = 0
@@ -54,9 +59,9 @@ def _get_field(obj: Any, names: Tuple[str, ...]) -> Any:
 def _normalize_type(rt: Any) -> str:
     """Return a normalized uppercase type name ('FINISHED'/'NOTE'/...) across variants."""
     try:
-        if hasattr(rt, "name"):               # Enum.name -> 'FINISHED'
+        if hasattr(rt, "name"):  # Enum.name -> 'FINISHED'
             return str(rt.name).strip().upper()
-        if hasattr(rt, "value"):              # Enum.value -> 'FINISHED'
+        if hasattr(rt, "value"):  # Enum.value -> 'FINISHED'
             v = getattr(rt, "value")
             return (v if isinstance(v, str) else str(v)).strip().upper()
         s = str(rt).strip()
@@ -114,7 +119,9 @@ def parse_n_subgoals(msg: str) -> Optional[int]:
     return None
 
 
-def build_theory(steps: List[str], add_print_state: bool, end_with: Optional[str]) -> str:
+def build_theory(
+    steps: List[str], add_print_state: bool, end_with: Optional[str]
+) -> str:
     body = [steps[0]] + ["  " + s for s in steps[1:]]
     if add_print_state:
         body.append("  print_state")
@@ -123,7 +130,9 @@ def build_theory(steps: List[str], add_print_state: bool, end_with: Optional[str
     return textwrap.dedent(_header() + "\n".join(body) + "\n\n" + FOOTER)
 
 
-def _use_theories_call(isabelle, *, session_id: str, master_dir: str, timeout_s: Optional[int] = None) -> List[IsabelleResponse]:
+def _use_theories_call(
+    isabelle, *, session_id: str, master_dir: str, timeout_s: Optional[int] = None
+) -> List[IsabelleResponse]:
     """Internal: best-effort pass through native timeout kwargs (if supported)."""
     if timeout_s is not None and int(timeout_s or 0) > 0:
         # Try native timeout kwarg spellings first (best-effort). Some clients ignore these,
@@ -132,14 +141,21 @@ def _use_theories_call(isabelle, *, session_id: str, master_dir: str, timeout_s:
             try:
                 return list(
                     isabelle.use_theories(
-                        theories=["Scratch"], session_id=session_id, master_dir=master_dir, **{kw: int(timeout_s)}
+                        theories=["Scratch"],
+                        session_id=session_id,
+                        master_dir=master_dir,
+                        watchdog_timeout=5,
                     )
                 )
-            except TypeError:
+            except TypeError as e:
                 continue
-            except Exception:
-                return []
-    return list(isabelle.use_theories(theories=["Scratch"], session_id=session_id, master_dir=master_dir))
+            except Exception as e:
+                raise e
+    return list(
+        isabelle.use_theories(
+            theories=["Scratch"], session_id=session_id, master_dir=master_dir
+        )
+    )
 
 
 def run_theory(
@@ -169,28 +185,38 @@ def run_theory(
         with open(p, "w", encoding="utf-8") as f:
             f.write(theory_text)
 
-        # Resolve wall-clock timeout (seconds)
         if timeout_s is None:
             timeout_s = int(ISABELLE_USE_THEORIES_TIMEOUT_S or 0)
+            timeout_s = 5
         else:
             try:
                 timeout_s = int(timeout_s)
-            except Exception:
+                timeout_s = 5
+            except:
                 timeout_s = 0
+                timeout_s = 5
         if timeout_s > 0:
-            # Always enforce a wall-clock timeout (even if native timeouts exist but are ignored).
+            timeout_s = 5
             with ThreadPoolExecutor(max_workers=1) as ex:
-                fut = ex.submit(_use_theories_call, isabelle, session_id=session_id, master_dir=tmpdir.name, timeout_s=timeout_s)
+                fut = ex.submit(
+                    _use_theories_call,
+                    isabelle,
+                    session_id=session_id,
+                    master_dir=tmpdir.name,
+                    timeout_s=timeout_s,
+                )
                 try:
                     return fut.result(timeout=timeout_s)
-                except FuturesTimeout:
+                except FuturesTimeout as e:
                     global _use_timeouts
                     _use_timeouts += 1
                     _last_call_timed_out = True
                     return []
-
-        # No timeout requested → direct call
-        return list(isabelle.use_theories(theories=["Scratch"], session_id=session_id, master_dir=tmpdir.name))
+        return list(
+            isabelle.use_theories(
+                theories=["Scratch"], session_id=session_id, master_dir=tmpdir.name
+            )
+        )
     finally:
         tmpdir.cleanup()
 
@@ -213,23 +239,17 @@ def finished_ok(resps: List[IsabelleResponse]) -> Tuple[bool, Dict[str, Any]]:
         return False, {"timeout": True}
 
     any_ok = False
-    last_obj: Dict[str, Any] = {}
+    last_obj = {}
 
-    for r in (resps or []):
-        if _normalize_type(_get_field(r, ("response_type", "type", "kind", "tag", "name"))) != "FINISHED":
-            continue
-        obj = _decode_body_to_dict(_get_field(r, ("response_body", "body", "message", "payload")))
-        if not isinstance(obj, dict):
-            continue
-        last_obj = obj  # track last FINISHED
-        # Some client variants can produce partial/unfinished results; keep the check strict.
-        if bool(obj.get("ok", False)) or str(obj.get("result", "")).lower() == "ok":
-            # If the FINISHED payload itself indicates a timeout, do not accept.
-            if str(obj.get("timeout", "")).lower() in ("1", "true", "yes"):
-                continue
-            any_ok = True
+    for r in resps or []:
+        last_obj = r
 
-    return any_ok, (last_obj or {})
+        if isinstance(r, UseTheoriesResponse):
+            final_summary = r.response_body
+            if final_summary.ok:
+                return True, r
+
+    return False, {}
 
 
 def last_print_state_block(resps: List[IsabelleResponse]) -> str:
@@ -242,8 +262,13 @@ def last_print_state_block(resps: List[IsabelleResponse]) -> str:
     """
     txt = ""
     # 1) Legacy NOTE/writeln path
-    for r in (resps or []):
-        if _normalize_type(_get_field(r, ("response_type", "type", "kind", "tag", "name"))) != "NOTE":
+    for r in resps or []:
+        if (
+            _normalize_type(
+                _get_field(r, ("response_type", "type", "kind", "tag", "name"))
+            )
+            != "NOTE"
+        ):
             continue
         body = _get_field(r, ("response_body", "body", "message", "payload"))
         obj = _decode_body_to_dict(body)
@@ -256,20 +281,31 @@ def last_print_state_block(resps: List[IsabelleResponse]) -> str:
     if txt:
         return txt
     # 2) FINISHED JSON fallback (authoritative on some builds)
-    for r in (resps or []):
-        if _normalize_type(_get_field(r, ("response_type", "type", "kind", "tag", "name"))) != "FINISHED":
+    for r in resps or []:
+        if (
+            _normalize_type(
+                _get_field(r, ("response_type", "type", "kind", "tag", "name"))
+            )
+            != "FINISHED"
+        ):
             continue
-        obj = _decode_body_to_dict(_get_field(r, ("response_body", "body", "message", "payload")))
+        obj = _decode_body_to_dict(
+            _get_field(r, ("response_body", "body", "message", "payload"))
+        )
         if not isinstance(obj, dict):
             continue
-        for node in (obj.get("nodes") or []):
-            for m in (node.get("messages") or []):
+        for node in obj.get("nodes") or []:
+            for m in node.get("messages") or []:
                 if str(m.get("kind", "")).lower() != "writeln":
                     continue
                 msg = str(m.get("message", "") or "")
                 # Prefer explicit goal/subgoal blocks; also accept our ML markers
-                if ("subgoal" in msg) or ("goal (" in msg) or ("goal\n" in msg) \
-                   or msg.startswith("[LLM_SUBGOAL]"):
+                if (
+                    ("subgoal" in msg)
+                    or ("goal (" in msg)
+                    or ("goal\n" in msg)
+                    or msg.startswith("[LLM_SUBGOAL]")
+                ):
                     txt = msg or txt
     return txt
 
@@ -284,13 +320,23 @@ def use_timeouts_count() -> int:
 
 __all__ = [
     # re-exports
-    "start_isabelle_server", "get_isabelle_client", "IsabelleResponse",
+    "start_isabelle_server",
+    "get_isabelle_client",
+    "IsabelleResponse",
     # config-driven helpers
-    "_header", "FOOTER", "parse_n_subgoals", "build_theory", "run_theory",
-    "finished_ok", "last_print_state_block", "use_calls_count", "use_timeouts_count",
+    "_header",
+    "FOOTER",
+    "parse_n_subgoals",
+    "build_theory",
+    "run_theory",
+    "finished_ok",
+    "last_print_state_block",
+    "use_calls_count",
+    "use_timeouts_count",
     "last_call_timed_out",
     "graceful_terminate",
 ]
+
 
 # Cross-runtime shutdown helper (works for multiprocessing.Process and subprocess.Popen)
 def graceful_terminate(proc, timeout_s: int = 3) -> None:

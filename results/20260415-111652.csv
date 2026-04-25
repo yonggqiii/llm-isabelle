@@ -1,0 +1,9 @@
+Goal,Success,Time
+{x} ∪ A = insert x A,True,15.6
+x ∈ insert y A ⟷ (x = y ∨ x ∈ A),True,14.1
+A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C),False,121.0
+A ⊆ A ∪ B,True,2.1
+A ∩ B ⊆ A,True,2.1
+(A ⊆ B ∧ B ⊆ C) ⟹ A ⊆ C,True,22.9
+(A ⊆ B ∧ B ⊆ A) ⟹ A = B,True,14.0
+set (xs @ ys) = set xs ∪ set ys,True,16.6

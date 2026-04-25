@@ -24,6 +24,7 @@ from .prover import prove_goal
 from .isabelle_api import start_isabelle_server, get_isabelle_client
 from .tactics import mine_two_step_macros
 
+
 # --- add near top of prover/cli.py (after imports) ---
 def _silence_asyncio_transport_del():
     """
@@ -32,9 +33,11 @@ def _silence_asyncio_transport_del():
     """
     try:
         import asyncio.base_subprocess as _bs  # stdlib module
+
         _orig = getattr(_bs.BaseSubprocessTransport, "__del__", None)
         if _orig is None:
             return
+
         def _quiet(self, _o=_orig):
             try:
                 _o(self)
@@ -43,23 +46,30 @@ def _silence_asyncio_transport_del():
                 if "Event loop is closed" in str(e):
                     return
                 raise
+
         _bs.BaseSubprocessTransport.__del__ = _quiet
     except Exception:
         # Never fail shutdown due to a patching issue
         pass
 
+
 class _StoreSetFlag(argparse.Action):
     """Like 'store', but also marks that the user explicitly provided this flag."""
+
     def __call__(self, parser, namespace, values, option_string=None):
         setattr(namespace, self.dest, values)
         setattr(namespace, f"__set_{self.dest}", True)
 
+
 # Pre-compile once (used by read_goals)
 _LEMMA_RE = None
+
+
 def _lemma_regex():
     global _LEMMA_RE
     if _LEMMA_RE is None:
         import re
+
         _LEMMA_RE = re.compile(r'lemma\s+"(.+)"', re.IGNORECASE)
     return _LEMMA_RE
 
@@ -85,6 +95,7 @@ def read_goals(path: str) -> list[str]:
                 goals.append(line.strip('"'))
     return goals
 
+
 def _setup_loop():
     """No-op: this CLI doesn't use asyncio; avoid creating/closing loops to prevent teardown races."""
     return None, None
@@ -93,6 +104,7 @@ def _setup_loop():
 def _teardown_loop(loop, watcher):
     """No-op: leave any global/default loop alone so transports can finalize cleanly at interpreter exit."""
     return
+
 
 def _prove_one(isabelle, session_id: str, goal: str, CFG, args, macro_map=None):
     """Thin wrapper to avoid duplicating the long prove_goal(...) call."""
@@ -131,7 +143,9 @@ def _prove_one(isabelle, session_id: str, goal: str, CFG, args, macro_map=None):
 
 def main():
     _silence_asyncio_transport_del()
-    parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
     parser.add_argument("--goal", type=str)
     parser.add_argument("--goals-file", type=str)
     parser.add_argument("--model", type=str, default=None)
@@ -160,23 +174,60 @@ def main():
     parser.add_argument("--no-variants", action="store_true")
     parser.add_argument("--variant-timeout", type=int, default=None)
     parser.add_argument("--variant-tries", type=int, default=None)
-    parser.add_argument("--no-reranker", action="store_true", help="Disable ML reranker (even if a model file exists).")
-    parser.add_argument("--premises", action="store_true", help="Enable premises retrieval.")
-    parser.add_argument("--no-premises", action="store_true", help="Disable premises retrieval.")
-    parser.add_argument("--premises-k-select", type=int, default=CFG.PREMISES_K_SELECT,
-                        action=_StoreSetFlag, help="Top-K for fast SELECT stage.")
-    parser.add_argument("--premises-k-rerank", type=int, default=CFG.PREMISES_K_RERANK,
-                        action=_StoreSetFlag, help="Top-K for RE-RANK stage.")
-    parser.add_argument("--context", action="store_true", help="Enable file-aware context window.")
-    parser.add_argument("--no-context", action="store_true", help="Disable file-aware context window.")
-    parser.add_argument("--context-files", type=str,
-                        default=(" ".join(CFG.PROVER_CONTEXT_FILES) if CFG.PROVER_CONTEXT_FILES else ""),
-                        action=_StoreSetFlag,
-                        help="Space/comma-separated .thy files to seed context.")
-    parser.add_argument("--context-window", type=int, default=CFG.PROVER_CONTEXT_WINDOW,
-                         action=_StoreSetFlag, help="Context window size (implementation-defined).")
-    parser.add_argument("--premises-model-dir", type=str, default=os.environ.get("PREMISES_MODEL_DIR",""),
-                        action=_StoreSetFlag, help="Path to a trained premises encoder (models/premises).")
+    parser.add_argument(
+        "--no-reranker",
+        action="store_true",
+        help="Disable ML reranker (even if a model file exists).",
+    )
+    parser.add_argument(
+        "--premises", action="store_true", help="Enable premises retrieval."
+    )
+    parser.add_argument(
+        "--no-premises", action="store_true", help="Disable premises retrieval."
+    )
+    parser.add_argument(
+        "--premises-k-select",
+        type=int,
+        default=CFG.PREMISES_K_SELECT,
+        action=_StoreSetFlag,
+        help="Top-K for fast SELECT stage.",
+    )
+    parser.add_argument(
+        "--premises-k-rerank",
+        type=int,
+        default=CFG.PREMISES_K_RERANK,
+        action=_StoreSetFlag,
+        help="Top-K for RE-RANK stage.",
+    )
+    parser.add_argument(
+        "--context", action="store_true", help="Enable file-aware context window."
+    )
+    parser.add_argument(
+        "--no-context", action="store_true", help="Disable file-aware context window."
+    )
+    parser.add_argument(
+        "--context-files",
+        type=str,
+        default=(
+            " ".join(CFG.PROVER_CONTEXT_FILES) if CFG.PROVER_CONTEXT_FILES else ""
+        ),
+        action=_StoreSetFlag,
+        help="Space/comma-separated .thy files to seed context.",
+    )
+    parser.add_argument(
+        "--context-window",
+        type=int,
+        default=CFG.PROVER_CONTEXT_WINDOW,
+        action=_StoreSetFlag,
+        help="Context window size (implementation-defined).",
+    )
+    parser.add_argument(
+        "--premises-model-dir",
+        type=str,
+        default=os.environ.get("PREMISES_MODEL_DIR", ""),
+        action=_StoreSetFlag,
+        help="Path to a trained premises encoder (models/premises).",
+    )
     args = parser.parse_args()
 
     # Optional: check Ollama (fast, can be skipped by env)
@@ -226,25 +277,32 @@ def main():
         parts = [p for p in re.split(r"[,\s]+", args.context_files.strip()) if p]
         CFG.PROVER_CONTEXT_FILES = [os.path.expanduser(p) for p in parts]
     if getattr(args, "__set_premises_model_dir", False) and args.premises_model_dir:
-        os.environ["PREMISES_MODEL_DIR"] = os.path.expanduser(args.premises_model_dir)        
+        os.environ["PREMISES_MODEL_DIR"] = os.path.expanduser(args.premises_model_dir)
 
     loop, watcher = _setup_loop()
     server_info = proc = isabelle = session_id = None
 
     try:
-        server_info, proc = start_isabelle_server(name="isabelle", log_file="server.log")
-        print(server_info.strip())
+        server_info, proc = start_isabelle_server(
+            name="isabelle", log_file="server.log"
+        )
         isabelle = get_isabelle_client(server_info)
-        session_id = isabelle.session_start(session="HOL")
-        print("session_id:", session_id)
+        responses = isabelle.session_start(session="HOL")
+        session_id = responses[-1].response_body.session_id
 
         # Mine macros from existing logs (fast; skips if file missing)
         macro_map = mine_two_step_macros()
 
         # Single goal
         if args.goal and not args.goals_file:
-            res = _prove_one(isabelle, session_id, args.goal, CFG, args, macro_map=macro_map)
-            flag = "TIMEOUT" if res.get("timeout") else ("SUCCESS" if res["success"] else "FAILED")
+            res = _prove_one(
+                isabelle, session_id, args.goal, CFG, args, macro_map=macro_map
+            )
+            flag = (
+                "TIMEOUT"
+                if res.get("timeout")
+                else ("SUCCESS" if res["success"] else "FAILED")
+            )
             print(f"\n{flag} | depth: {res['depth']}")
             steps = res.get("steps") or []
             if steps:
@@ -259,8 +317,14 @@ def main():
             ok = 0
             for i, g in enumerate(goals, 1):
                 print(f"\n[{i}/{n}] {g}")
-                res = _prove_one(isabelle, session_id, g, CFG, args, macro_map=macro_map)
-                flag = "TIMEOUT" if res.get("timeout") else ("SUCCESS" if res["success"] else "FAILED")
+                res = _prove_one(
+                    isabelle, session_id, g, CFG, args, macro_map=macro_map
+                )
+                flag = (
+                    "TIMEOUT"
+                    if res.get("timeout")
+                    else ("SUCCESS" if res["success"] else "FAILED")
+                )
                 if res.get("success"):
                     ok += 1
                 print(f"  -> {flag} | depth: {res['depth']}")
@@ -270,7 +334,11 @@ def main():
         # Default quick demo
         default_goal = "rev (rev xs) = xs"
         res = _prove_one(isabelle, session_id, default_goal, CFG, args)
-        flag = "TIMEOUT" if res.get("timeout") else ("SUCCESS" if res["success"] else "FAILED")
+        flag = (
+            "TIMEOUT"
+            if res.get("timeout")
+            else ("SUCCESS" if res["success"] else "FAILED")
+        )
         print(f"\n{flag} | depth: {res['depth']}")
         steps = res.get("steps") or []
         if steps:

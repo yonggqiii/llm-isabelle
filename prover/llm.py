@@ -71,9 +71,12 @@ def _ollama_generate(system_prompt: str, user_prompt: str, model: str, *,
         "stream": False,
     }
     try:
+        print(f"call: ollama url={url} model={model}")
         _log(f"call: ollama url={url} model={model}")
+        print('payload', payload)
         resp = _SESSION.post(url, json=payload, timeout=int(TIMEOUT_S))
         resp.raise_for_status()
+        print('resp', resp.json().get('response'))
         return resp.json().get("response", "")
     except Exception as e:
         err = f"__ERROR__ {e}"
@@ -346,6 +349,7 @@ def propose_finishers(
     prefixes = ["done", "by "] if allow_done else ["by "]
     for m in models:
         raw = _generate_for_model(m, SYSTEM_FINISH, user, temperature=temp)
+        print('generated:', raw)
         if _VERBOSE and isinstance(raw, str) and raw.startswith("__ERROR__"):
             _log(f"warn: LLM call failed for model={m}; using heuristic fallbacks. detail={raw}")
         base = parse_ollama_lines(raw, prefixes, max(3, min(NUM_CANDIDATES, 8)))

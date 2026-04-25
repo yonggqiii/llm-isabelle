@@ -297,7 +297,7 @@ def mine_facts_prioritized(isabelle, session_id: str, state_hint: str, limit: in
     if def_name_patterns:
         theory_text += "\n" + "\n".join(f"find_theorems {p} - 10" for p in def_name_patterns)
     freq: Dict[str, int] = {}
-    for msg in _iter_note_messages(run_theory(isabelle, session_id, theory_text, timeout_s=12)):
+    for msg in _iter_note_messages(run_theory(isabelle, session_id, theory_text, timeout_s=2)):
         for line in msg.splitlines():
             m = _LEMMA_LINE.match(line.strip())
             if not m:

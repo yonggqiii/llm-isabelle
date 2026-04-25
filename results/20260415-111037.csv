@@ -1,0 +1,10 @@
+Goal,Success,Time
+0 + n = (n :: nat),True,4.7
+n + 0 = (n :: nat),True,4.7
+n + Suc m = Suc (n + m),True,5.9
+Suc n ≠ 0,True,6.9
+n ≤ (n :: nat),True,4.2
+min n n = (n :: nat),True,2.0
+max n n = (n :: nat),True,2.2
+n + m = m + (n :: nat),True,5.1
+n + (m + k) = (n + m) + (k :: nat),True,12.9

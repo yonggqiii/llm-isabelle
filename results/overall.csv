@@ -1,0 +1,44 @@
+Goal,Success,Time
+rev (rev xs) = xs,True,5.7
+xs @ [] = xs,True,4.1
+[] @ xs = xs,True,2.1
+rev (xs @ ys) = rev ys @ rev xs,True,5.0
+map id xs = xs,True,4.6
+map f (xs @ ys) = map f xs @ map f ys,True,5.6
+map f (rev xs) = rev (map f xs),True,14.0
+length (xs @ ys) = length xs + length ys,True,11.2
+length (rev xs) = length xs,True,6.5
+take (length xs) (xs @ ys) = xs,True,28.6
+drop (length xs) (xs @ ys) = ys,True,6.9
+take n xs @ drop n xs = xs,True,60.0
+set (xs @ ys) = set xs ∪ set ys,True,21.1
+x ∈ set xs ⟹ x ∈ set (xs @ ys),False,47.5
+x ∈ set ys ⟹ x ∈ set (xs @ ys),True,5.3
+distinct xs ⟹ distinct (rev xs),True,25.4
+filter p (xs @ ys) = filter p xs @ filter p ys,True,6.7
+map f (filter p xs) = filter (λx. p x) (map f xs),False,65.6
+Goal,Success,Time
+0 + n = (n :: nat),True,4.7
+n + 0 = (n :: nat),True,4.7
+n + Suc m = Suc (n + m),True,5.9
+Suc n ≠ 0,True,6.9
+n ≤ (n :: nat),True,4.2
+min n n = (n :: nat),True,2.0
+max n n = (n :: nat),True,2.2
+n + m = m + (n :: nat),True,5.1
+n + (m + k) = (n + m) + (k :: nat),True,12.9
+Goal,Success,Time
+(True ∧ P) ⟷ P,True,4.7
+(P ∧ True) ⟷ P,True,4.6
+(P ∨ False) ⟷ P,False,42.2
+(¬ ¬ P) ⟷ P,False,28.3
+(P ⟶ Q) ⟷ (¬ P ∨ Q),True,33.4
+Goal,Success,Time
+{x} ∪ A = insert x A,True,15.6
+x ∈ insert y A ⟷ (x = y ∨ x ∈ A),True,14.1
+A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C),False,121.0
+A ⊆ A ∪ B,True,2.1
+A ∩ B ⊆ A,True,2.1
+(A ⊆ B ∧ B ⊆ C) ⟹ A ⊆ C,True,22.9
+(A ⊆ B ∧ B ⊆ A) ⟹ A = B,True,14.0
+set (xs @ ys) = set xs ∪ set ys,True,16.6

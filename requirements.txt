@@ -7,3 +7,17 @@ tabulate
 fastapi 
 uvicorn
 torch
+urllib3
+idna
+certifi
+pydantic
+pydantic-core==2.41.5
+typing-extensions
+typing-inspection
+annotated-types
+loguru
+enlighten
+prefixed
+blessed
+wcwidth
+chardet < 6.0.0

@@ -1,0 +1,6 @@
+Goal,Success,Time
+(True ∧ P) ⟷ P,True,4.7
+(P ∧ True) ⟷ P,True,4.6
+(P ∨ False) ⟷ P,False,42.2
+(¬ ¬ P) ⟷ P,False,28.3
+(P ⟶ Q) ⟷ (¬ P ∨ Q),True,33.4
